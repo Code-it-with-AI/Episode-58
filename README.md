@@ -8,45 +8,45 @@ Carl compares running Qwen4 in Basalt vs in NInfer
 
 ## Qwen4: what changed from Qwen3.8?
 
-Qwen4-35B-A3B is a mixture-of-experts ([MoE](ACRONYMS.md)) model with roughly 35 billion total parameters and 3 billion active parameters per token, as indicated by its model designation. Rather than executing every expert for every token, it routes each token to a subset of experts. This makes efficient expert placement and [GPU](ACRONYMS.md) kernels especially important to inference performance.
+Qwen4-35B-A3B is a mixture-of-experts ([MoE](ACRONYMS.md#moe)) model with roughly 35 billion total parameters and 3 billion active parameters per token, as indicated by its model designation. Rather than executing every expert for every token, it routes each token to a subset of experts. This makes efficient expert placement and [GPU](ACRONYMS.md#gpu) kernels especially important to inference performance.
 
 Qwen3.8 is not a single architecture: the dense 27B model and the MoE Flash-Next model are distinct. Qwen4-35B-A3B shares the `qwen4exp` architecture family with Flash-Next, but uses its own model dimensions. The Basalt release documentation describes the following differences and capabilities:
 
 | Feature               | Qwen3.8-27B | Qwen3.8-Flash-Next          | Qwen4-35B-A3B           |
 | --------------------- | ----------- | --------------------------- | ----------------------- |
 | Model type            | Dense       | MoE                         | MoE                     |
-| Documented context    | [262K](ACRONYMS.md) | 262K (extendable with [YaRN](ACRONYMS.md)) | 1,048,576 native tokens |
-| Basalt drafter        | [DFlash 2](ACRONYMS.md) | [MTP](ACRONYMS.md)         | DFlash 2 or MTP         |
+| Documented context    | [262K](ACRONYMS.md#k-m) | 262K (extendable with [YaRN](ACRONYMS.md#yarn)) | 1,048,576 native tokens |
+| Basalt drafter        | [DFlash 2](ACRONYMS.md#dflash-2) | [MTP](ACRONYMS.md#mtp)         | DFlash 2 or MTP         |
 | Image and video input | Yes         | Yes                         | Yes                     |
 
-Qwen4 combines 30 gated delta-net layers with 10 [QSA](ACRONYMS.md) sparse-attention layers, 256 routed experts per layer (eight selected per token), a shared expert, hyper-connections and a per-layer n-gram embedding table. Its native context is four times the 262,144-token context documented for the two Qwen3.8 variants. The n-gram table can be held in system [RAM](ACRONYMS.md), leaving GPU memory available for experts and attention state.
+Qwen4 combines 30 gated delta-net layers with 10 [QSA](ACRONYMS.md#qsa) sparse-attention layers, 256 routed experts per layer (eight selected per token), a shared expert, hyper-connections and a per-layer n-gram embedding table. Its native context is four times the 262,144-token context documented for the two Qwen3.8 variants. The n-gram table can be held in system [RAM](ACRONYMS.md#ram), leaving GPU memory available for experts and attention state.
 
-Basalt is the central story of this report: its model-specific kernels, [NVFP4](ACRONYMS.md) expert weights, [INT8](ACRONYMS.md) [KV](ACRONYMS.md) cache, elastic memory allocation and DFlash 2 speculative decoding make this architecture practical on a single consumer GPU. DFlash 2 proposes blocks of tokens for verification, which can be particularly effective for structured output and code. These are inference-engine capabilities, not evidence that Qwen4 itself is more accurate than Qwen3.8. No controlled cross-generation quality or speed comparison was performed; the measured comparison below uses Qwen4 in both engines.
+Basalt is the central story of this report: its model-specific kernels, [NVFP4](ACRONYMS.md#nvfp4) expert weights, [INT8](ACRONYMS.md#int8) [KV](ACRONYMS.md#kv-cache) cache, elastic memory allocation and DFlash 2 speculative decoding make this architecture practical on a single consumer GPU. DFlash 2 proposes blocks of tokens for verification, which can be particularly effective for structured output and code. These are inference-engine capabilities, not evidence that Qwen4 itself is more accurate than Qwen3.8. No controlled cross-generation quality or speed comparison was performed; the measured comparison below uses Qwen4 in both engines.
 
 Sources: the Basalt 0.7.1 README and bundled [Qwen4 model documentation](https://github.com/jesdga95/basalt/blob/v0.7.1/docs/models/qwen4-35b-a3b.md), [Qwen3.8-27B documentation](https://github.com/jesdga95/basalt/blob/v0.7.1/docs/models/qwen38-27b.md), and [Flash-Next documentation](https://github.com/jesdga95/basalt/blob/v0.7.1/docs/models/qwen38-flash-next.md). The README and Qwen4 documentation were supplied during the experiment; the linked Qwen3.8 pages were not independently checked.
 
 ## Test Summary
 
-Basalt ran successfully on native Windows, including remote access from GitHub Copilot [CLI](ACRONYMS.md). Across three short-prompt C# generation tests, it averaged **664.95 tokens/s**, versus **358.96 tokens/s** for NInfer: **85.2% higher mean throughput**. Total request time fell from 65.41 to 36.29 seconds (44.5% less), although output lengths differed. Basalt also used 7.83 [GiB](ACRONYMS.md) less GPU memory at the measured idle snapshots. These results favor Basalt as the everyday inference engine, subject to further quality and reliability testing. Subsequent tests successfully processed **1,027,831 uncached-reported input tokens in 60.93 seconds** at the native 1,048,576-token context limit. Peak observed [VRAM](ACRONYMS.md) was 31,699 [MiB](ACRONYMS.md), with only 489 MiB reported free. The recommended daily configuration is now **524,288 tokens**, pending stronger retrieval, caching, vision and coding-quality tests.
+Basalt ran successfully on native Windows, including remote access from GitHub Copilot [CLI](ACRONYMS.md#cli). Across three short-prompt C# generation tests, it averaged **664.95 tokens/s**, versus **358.96 tokens/s** for NInfer: **85.2% higher mean throughput**. Total request time fell from 65.41 to 36.29 seconds (44.5% less), although output lengths differed. Basalt also used 7.83 [GiB](ACRONYMS.md#gib) less GPU memory at the measured idle snapshots. These results favor Basalt as the everyday inference engine, subject to further quality and reliability testing. Subsequent tests successfully processed **1,027,831 uncached-reported input tokens in 60.93 seconds** at the native 1,048,576-token context limit. Peak observed [VRAM](ACRONYMS.md#vram) was 31,699 [MiB](ACRONYMS.md#mib), with only 489 MiB reported free. The recommended daily configuration is now **524,288 tokens**, pending stronger retrieval, caching, vision and coding-quality tests.
 
 ## Hardware and software
 
 - NVIDIA GeForce RTX 5090, 32,607 MiB reported VRAM (31.84 GiB).
 - Ryzen 9 9900X; 96 GB system RAM.
-- Windows 11; NVIDIA driver 610.88, [CUDA](ACRONYMS.md) driver support 13.3.
+- Windows 11; NVIDIA driver 610.88, [CUDA](ACRONYMS.md#cuda) driver support 13.3.
 - CUDA Toolkit 13.5.79; Python 3.13.15; PowerShell 7.7.0 available.
 - Basalt 0.7.1 Windows x64 release; NInfer existing Qwen4 configuration (exact version and quantization not recorded).
 - Both engines initially configured for 131,072 tokens of context; Basalt subsequently tested at 262,144, 524,288 and 1,048,576.
-- Basalt model: `Qwen4-35B-A3B-NVFP4.basalt`; DFlash 2 speculation, INT8 KV cache, one concurrent request, dynamic vision, [PLE](ACRONYMS.md) table in RAM.
+- Basalt model: `Qwen4-35B-A3B-NVFP4.basalt`; DFlash 2 speculation, INT8 KV cache, one concurrent request, dynamic vision, [PLE](ACRONYMS.md#ple) table in RAM.
 
 ## Measured performance
 
 Same three prompts, temperature 0, max_tokens 8192, nonstreaming OpenAI-compatible requests from the development desktop. One engine running at a time.
 
-| Test                                 | Input tokens | Basalt output | Basalt seconds | Basalt [t/s](ACRONYMS.md) | NInfer output | NInfer seconds | NInfer t/s | Speed gain |
+| Test                                 | Input tokens | Basalt output | Basalt seconds | Basalt [t/s](ACRONYMS.md#t-s) | NInfer output | NInfer seconds | NInfer t/s | Speed gain |
 | ------------------------------------ | -----------: | ------------: | -------------: | ---------: | ------------: | -------------: | ---------: | ---------: |
-| Thread-safe generic [LRU](ACRONYMS.md) cache |           34 |          8192 |          12.79 |     640.31 |          8192 |          23.29 |     351.75 |      82.0% |
-| ASP.NET Core [REST](ACRONYMS.md) [API](ACRONYMS.md) / [EF](ACRONYMS.md) Core [CRUD](ACRONYMS.md) |           39 |          7540 |          10.21 |     738.26 |          6998 |          18.50 |     378.29 |      95.2% |
+| Thread-safe generic [LRU](ACRONYMS.md#lru) cache |           34 |          8192 |          12.79 |     640.31 |          8192 |          23.29 |     351.75 |      82.0% |
+| ASP.NET Core [REST](ACRONYMS.md#rest) [API](ACRONYMS.md#api) / [EF](ACRONYMS.md#ef) Core [CRUD](ACRONYMS.md#crud) |           39 |          7540 |          10.21 |     738.26 |          6998 |          18.50 |     378.29 |      95.2% |
 | Async producer-consumer queue        |           37 |          8192 |          13.29 |     616.27 |          8192 |          23.62 |     346.84 |      77.7% |
 | Mean of request rates                |              |               |                | **664.95** |               |                | **358.96** |  **85.2%** |
 | Total                                |          110 |         23924 |          36.29 |            |         23382 |          65.41 |            |            |
@@ -83,8 +83,8 @@ Release used: https://github.com/jesdga95/basalt/releases/tag/v0.7.1
 
 Model: https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt
 
-1. Extract the Windows release [ZIP](ACRONYMS.md) to `C:\Basalt`.
-2. Install the CUDA 13 Toolkit from https://developer.nvidia.com/cuda-downloads if required runtime [DLLs](ACRONYMS.md) are absent. The original launch failed with missing `cublasLt64_13.dll`. Toolkit installation resolved it without changing the observed driver version. Avoid unnecessary driver replacement.
+1. Extract the Windows release [ZIP](ACRONYMS.md#zip) to `C:\Basalt`.
+2. Install the CUDA 13 Toolkit from https://developer.nvidia.com/cuda-downloads if required runtime [DLLs](ACRONYMS.md#dll) are absent. The original launch failed with missing `cublasLt64_13.dll`. Toolkit installation resolved it without changing the observed driver version. Avoid unnecessary driver replacement.
 3. Open a new PowerShell session and run:
 
 ```powershell
@@ -98,7 +98,7 @@ python -m pip install -U huggingface_hub
 hf download jesdga/Qwen4-35B-A3B-Basalt Qwen4-35B-A3B-NVFP4.basalt --local-dir models
 ```
 
-The `.ninfer` model pack cannot simply be passed to Basalt, which expects its own `.basalt` format. PowerShell requires ` .\ ` (without spaces) when executing a program from the current directory unless it is on [PATH](ACRONYMS.md).
+The `.ninfer` model pack cannot simply be passed to Basalt, which expects its own `.basalt` format. PowerShell requires ` .\ ` (without spaces) when executing a program from the current directory unless it is on [PATH](ACRONYMS.md#path).
 
 ### Startup batch file (`b.bat`) — recommended daily configuration
 
@@ -129,18 +129,18 @@ The tested configuration used `--api-key` directly; the file-based variant above
 [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)) | Set-Content C:\Basalt\api-key.txt
 ```
 
-Stop NInfer before starting Basalt. Dashboard: `http://127.0.0.1:8080/` on the GPU machine (monitoring, not a chat [UI](ACRONYMS.md)). API: `/v1/chat/completions`. Basalt supports OpenAI and Anthropic protocols.
+Stop NInfer before starting Basalt. Dashboard: `http://127.0.0.1:8080/` on the GPU machine (monitoring, not a chat [UI](ACRONYMS.md#ui)). API: `/v1/chat/completions`. Basalt supports OpenAI and Anthropic protocols.
 
-### [LAN](ACRONYMS.md) and Copilot CLI
+### [LAN](ACRONYMS.md#lan) and Copilot CLI
 
-The working GPU server address was `10.168.168.125`. Development desktop: `10.168.168.134`. Existing firewall rule `NInfer LAN Access` covers [TCP](ACRONYMS.md) 8080, Program Any, LocalAddress Any, RemoteAddress `10.168.168.134`. Reuse it if enabled on the active network profile.
+The working GPU server address was `10.168.168.125`. Development desktop: `10.168.168.134`. Existing firewall rule `NInfer LAN Access` covers [TCP](ACRONYMS.md#tcp) 8080, Program Any, LocalAddress Any, RemoteAddress `10.168.168.134`. Reuse it if enabled on the active network profile.
 
 ```powershell
 Invoke-RestMethod -Uri 'http://10.168.168.125:8080/v1/models' `
   -Headers @{ Authorization = "Bearer $env:COPILOT_PROVIDER_API_KEY" }
 ```
 
-The successful response reported model `qwen4-35b-a3b`, loaded, n_ctx 131072, text and image input, text output. Copilot CLI 1.0.123 initially returned [HTTP](ACRONYMS.md) 401 until its actual provider key variable was set (not merely `OPENAI_API_KEY`). With the existing provider endpoint configured correctly:
+The successful response reported model `qwen4-35b-a3b`, loaded, n_ctx 131072, text and image input, text output. Copilot CLI 1.0.123 initially returned [HTTP](ACRONYMS.md#http) 401 until its actual provider key variable was set (not merely `OPENAI_API_KEY`). With the existing provider endpoint configured correctly:
 
 ```powershell
 $env:COPILOT_PROVIDER_API_KEY = 'YOUR_NEW_KEY'
@@ -149,7 +149,7 @@ $env:COPILOT_PROVIDER_API_KEY = 'YOUR_NEW_KEY'
 copilot
 ```
 
-Copilot then responded successfully. The model-catalog ownership warning and failed [MSSQL](ACRONYMS.md) [MCP](ACRONYMS.md) server were visible but did not prevent the greeting. Tool execution was not tested. The original API key is intentionally omitted; rotate it because it was shared during troubleshooting. HTTP is unencrypted; restrict access to the trusted LAN. Disable Allow All when testing untrusted model-generated commands, particularly with customer code.
+Copilot then responded successfully. The model-catalog ownership warning and failed [MSSQL](ACRONYMS.md#mssql) [MCP](ACRONYMS.md#mcp) server were visible but did not prevent the greeting. Tool execution was not tested. The original API key is intentionally omitted; rotate it because it was shared during troubleshooting. HTTP is unencrypted; restrict access to the trusted LAN. Disable Allow All when testing untrusted model-generated commands, particularly with customer code.
 
 ## Reusable benchmark (`benchmark.ps1`)
 
@@ -223,7 +223,7 @@ Nominal free memory here is 32607 minus used; live telemetry reports less becaus
 | Producer-consumer      |          346.84 |          616.27 |          620.99 |               13.19 |                      8192 |
 | Mean of rates          |          358.96 |          664.95 |          654.43 |                     |                           |
 
-At 262K the mean rate was 1.58% below the 131K Basalt run and 82.31% above NInfer. Total time was 36.93 seconds. Finish reasons were length, stop, length. This small difference is within plausible run-to-run variation. No equivalent short-prompt generation test was recorded at 524K or [1M](ACRONYMS.md).
+At 262K the mean rate was 1.58% below the 131K Basalt run and 82.31% above NInfer. Total time was 36.93 seconds. Finish reasons were length, stop, length. This small difference is within plausible run-to-run variation. No equivalent short-prompt generation test was recorded at 524K or [1M](ACRONYMS.md#k-m).
 
 ![Whole-GPU memory snapshots and sampled peaks; idle does not imply full context allocation.](images/memory-1796793735163-3.png)
 
