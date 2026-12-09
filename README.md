@@ -6,9 +6,28 @@ Carl compares running Qwen4 in Basalt vs in NInfer
 
 🏠 Code it with AI Home Page: https://codeitwithai.com
 
-## Executive summary
+## Qwen4: what changed from Qwen3.8?
 
-Basalt ran successfully on native Windows, including remote access from GitHub Copilot CLI. Across three short-prompt C# generation tests, it averaged **664.95 tokens/s**, versus **358.96 tokens/s** for NInfer: **85.2% higher mean throughput**. Total request time fell from 65.41 to 36.29 seconds (44.5% less), although output lengths differed. Basalt also used 7.83 GiB less GPU memory at the measured idle snapshots. These results favor testing Basalt as the everyday inference engine before investing in Linux. Subsequent tests successfully processed **1,027,831 uncached-reported input tokens in 60.93 seconds** at the native 1,048,576-token context limit. Peak observed VRAM was 31,699 MiB, with only 489 MiB reported free. The recommended daily configuration is now **524,288 tokens**, pending stronger retrieval, caching, vision and coding-quality tests.
+Qwen4-35B-A3B is a mixture-of-experts (MoE) model with roughly 35 billion total parameters and 3 billion active parameters per token, as indicated by its model designation. Rather than executing every expert for every token, it routes each token to a subset of experts. This makes efficient expert placement and GPU kernels especially important to inference performance.
+
+Qwen3.8 is not a single architecture: the dense 27B model and the MoE Flash-Next model are distinct. Qwen4-35B-A3B shares the `qwen4exp` architecture family with Flash-Next, but uses its own model dimensions. The Basalt release documentation describes the following differences and capabilities:
+
+| Feature               | Qwen3.8-27B | Qwen3.8-Flash-Next          | Qwen4-35B-A3B           |
+| --------------------- | ----------- | --------------------------- | ----------------------- |
+| Model type            | Dense       | MoE                         | MoE                     |
+| Documented context    | 262K        | 262K (extendable with YaRN) | 1,048,576 native tokens |
+| Basalt drafter        | DFlash 2    | MTP                         | DFlash 2 or MTP         |
+| Image and video input | Yes         | Yes                         | Yes                     |
+
+Qwen4 combines 30 gated delta-net layers with 10 QSA sparse-attention layers, 256 routed experts per layer (eight selected per token), a shared expert, hyper-connections and a per-layer n-gram embedding table. Its native context is four times the 262,144-token context documented for the two Qwen3.8 variants. The n-gram table can be held in system RAM, leaving GPU memory available for experts and attention state.
+
+Basalt is the central story of this report: its model-specific kernels, NVFP4 expert weights, INT8 KV cache, elastic memory allocation and DFlash 2 speculative decoding make this architecture practical on a single consumer GPU. DFlash 2 proposes blocks of tokens for verification, which can be particularly effective for structured output and code. These are inference-engine capabilities, not evidence that Qwen4 itself is more accurate than Qwen3.8. No controlled cross-generation quality or speed comparison was performed; the measured comparison below uses Qwen4 in both engines.
+
+Sources: the Basalt 0.7.1 README and bundled [Qwen4 model documentation](https://github.com/jesdga95/basalt/blob/v0.7.1/docs/models/qwen4-35b-a3b.md), [Qwen3.8-27B documentation](https://github.com/jesdga95/basalt/blob/v0.7.1/docs/models/qwen38-27b.md), and [Flash-Next documentation](https://github.com/jesdga95/basalt/blob/v0.7.1/docs/models/qwen38-flash-next.md). The README and Qwen4 documentation were supplied during the experiment; the linked Qwen3.8 pages were not independently checked.
+
+## Test Summary
+
+Basalt ran successfully on native Windows, including remote access from GitHub Copilot CLI. Across three short-prompt C# generation tests, it averaged **664.95 tokens/s**, versus **358.96 tokens/s** for NInfer: **85.2% higher mean throughput**. Total request time fell from 65.41 to 36.29 seconds (44.5% less), although output lengths differed. Basalt also used 7.83 GiB less GPU memory at the measured idle snapshots. These results favor Basalt as the everyday inference engine, subject to further quality and reliability testing. Subsequent tests successfully processed **1,027,831 uncached-reported input tokens in 60.93 seconds** at the native 1,048,576-token context limit. Peak observed VRAM was 31,699 MiB, with only 489 MiB reported free. The recommended daily configuration is now **524,288 tokens**, pending stronger retrieval, caching, vision and coding-quality tests.
 
 ## Hardware and software
 
@@ -36,11 +55,11 @@ Aggregate throughput (total output / total elapsed time): approximately 659.25 t
 
 Both engines returned `length` for the first and third prompts and `stop` for the second. Thus only one of three responses per engine finished naturally. These are throughput tests, not proof of task completion or code correctness. Earlier Basalt testing recorded 504 t/s for 4096 generated tokens in 8.3 seconds, and a live reading of 536.4 t/s during a second request. A short prompt of 36 tokens took about 0.15 seconds to read; this is not a meaningful long-prefill benchmark.
 
-![Measured generation throughput by coding prompt.](images/generation.png)
+![Measured generation throughput by coding prompt.](images/generation-1796793735163-1.png)
 
 *Measured generation throughput by coding prompt.*
 
-![Arithmetic mean of the three request rates.](images/average.png)
+![Arithmetic mean of the three request rates.](images/average-1796793735163-2.png)
 
 *Arithmetic mean of the three request rates.*
 
@@ -206,11 +225,11 @@ Nominal free memory here is 32607 minus used; live telemetry reports less becaus
 
 At 262K the mean rate was 1.58% below the 131K Basalt run and 82.31% above NInfer. Total time was 36.93 seconds. Finish reasons were length, stop, length. This small difference is within plausible run-to-run variation. No equivalent short-prompt generation test was recorded at 524K or 1M.
 
-![Whole-GPU memory snapshots and sampled peaks; idle does not imply full context allocation.](images/memory.png)
+![Whole-GPU memory snapshots and sampled peaks; idle does not imply full context allocation.](images/memory-1796793735163-3.png)
 
 *Whole-GPU memory snapshots and sampled peaks; idle does not imply full context allocation.*
 
-![Advertised context capacity, not a retrieval accuracy measurement.](images/capacity.png)
+![Advertised context capacity, not a retrieval accuracy measurement.](images/capacity-1796793735164-4.png)
 
 *Advertised context capacity, not a retrieval accuracy measurement.*
 
@@ -235,11 +254,11 @@ All successful long-context requests finished with `stop`. The first 262K script
 
 The 524K run completed 7/7 requests, reaching 93.89% of context. The 1M run completed 10/10, reaching 98.02% of context with 1,027,831 input tokens and 85 output tokens. Effective throughput peaked at 28,741.09 t/s around 204K, then declined to 16,868.06 t/s at the largest prompt. No abrupt throughput collapse was observed. No NInfer long-context comparison was performed.
 
-![Effective input throughput including network and answer generation; rejected requests omitted.](images/prefill.png)
+![Effective input throughput including network and answer generation; rejected requests omitted.](images/prefill-1796793735164-5.png)
 
 *Effective input throughput including network and answer generation; rejected requests omitted.*
 
-![End-to-end request duration for successful long-context tests.](images/latency.png)
+![End-to-end request duration for successful long-context tests.](images/latency-1796793735164-6.png)
 
 *End-to-end request duration for successful long-context tests.*
 
@@ -258,23 +277,23 @@ The 1M figures were recomputed from the supplied `gpu-1m-benchmark.csv`: 413 sam
 
 At 524K, 28894 MiB remained allocated immediately after the intensive workload; at 1M, roughly 30.6–30.9 GiB remained allocated during subsequent idle readings. This is consistent with retained context or reusable buffers but does not establish their purpose. Expert residency under the largest requests, host RAM usage, and actual KV placement were not recorded. Do not infer that all experts stayed on GPU merely from successful inference or utilization.
 
-![Sampled GPU memory usage across the entire monitoring session.](images/telemetry-vram.png)
+![Sampled GPU memory usage across the entire monitoring session.](images/telemetry-vram-1796793735164-7.png)
 
 *Sampled GPU memory usage across the entire monitoring session.*
 
-![Reported free GPU memory, including the lowest sampled headroom.](images/telemetry-free.png)
+![Reported free GPU memory, including the lowest sampled headroom.](images/telemetry-free-1796793735164-8.png)
 
 *Reported free GPU memory, including the lowest sampled headroom.*
 
-![Sampled GPU utilization.](images/telemetry-util.png)
+![Sampled GPU utilization.](images/telemetry-util-1796793735164-9.png)
 
 *Sampled GPU utilization.*
 
-![Sampled GPU board power.](images/telemetry-power.png)
+![Sampled GPU board power.](images/telemetry-power-1796793735164-10.png)
 
 *Sampled GPU board power.*
 
-![Sampled GPU core temperature.](images/telemetry-temp.png)
+![Sampled GPU core temperature.](images/telemetry-temp-1796793735164-11.png)
 
 *Sampled GPU core temperature.*
 
@@ -374,11 +393,9 @@ nvidia-smi --query-gpu=timestamp,memory.used,memory.free,utilization.gpu,power.d
 - Keep INT8 KV and exact routing/drafting settings for now; lower precision and offloading alternatives were discussed but not benchmarked.
 - Rotate the previously exposed API key; no actual key is included in this report.
 
-## Linux decision and next steps
+## Next steps
 
-The original idea was a full Ubuntu Desktop installation on an external USB SSD, bootable independently of Windows, with NVIDIA CUDA and a Linux inference engine. A 16 GB installer thumb drive and a 1 TB external SSD would be practical. TensorFold was investigated, but compatible Qwen4 CUDA checkpoint availability was uncertain. No Linux or TensorFold benchmarks were performed on this machine. Earlier OS-only gain estimates were speculative, not measurements.
-
-Given the measured Windows Basalt improvement, defer Linux. Keep NInfer as a fallback. Next:
+Keep NInfer as a fallback while validating Basalt in everyday development.
 
 - Use `--max-context 524288` for daily development. The 1M synthetic workload succeeded but left very little VRAM headroom; it is not yet a validated production configuration.
 - Measure cold and cached prefill at 8K, 16K, 32K, 64K and 128K; measure streaming time to first token and decode separately.
