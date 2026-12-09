@@ -1,6 +1,6 @@
 # Episode-58: Basalt vs. NInfer
 
-Carl shows how Basalt is a much more powerful LLM host than NInfer
+Carl compares running Qwen4 in Basalt vs in NInfer
 
 📺 YouTube video: https://youtu.be/
 
