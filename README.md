@@ -36,6 +36,14 @@ Aggregate throughput (total output / total elapsed time): approximately 659.25 t
 
 Both engines returned `length` for the first and third prompts and `stop` for the second. Thus only one of three responses per engine finished naturally. These are throughput tests, not proof of task completion or code correctness. Earlier Basalt testing recorded 504 t/s for 4096 generated tokens in 8.3 seconds, and a live reading of 536.4 t/s during a second request. A short prompt of 36 tokens took about 0.15 seconds to read; this is not a meaningful long-prefill benchmark.
 
+![Measured generation throughput by coding prompt.](images/generation.png)
+
+*Measured generation throughput by coding prompt.*
+
+![Arithmetic mean of the three request rates.](images/average.png)
+
+*Arithmetic mean of the three request rates.*
+
 ## GPU memory
 
 | Snapshot                 | Used MiB | Free MiB | Used GiB | Free GiB |
@@ -198,6 +206,14 @@ Nominal free memory here is 32607 minus used; live telemetry reports less becaus
 
 At 262K the mean rate was 1.58% below the 131K Basalt run and 82.31% above NInfer. Total time was 36.93 seconds. Finish reasons were length, stop, length. This small difference is within plausible run-to-run variation. No equivalent short-prompt generation test was recorded at 524K or 1M.
 
+![Whole-GPU memory snapshots and sampled peaks; idle does not imply full context allocation.](images/memory.png)
+
+*Whole-GPU memory snapshots and sampled peaks; idle does not imply full context allocation.*
+
+![Advertised context capacity, not a retrieval accuracy measurement.](images/capacity.png)
+
+*Advertised context capacity, not a retrieval accuracy measurement.*
+
 ### Long-context workload and results
 
 The workload generated numbered C# classes with identical unsynchronized Dictionary access and asked for a three-sentence review. Temperature 0, reasoning_effort none, max_tokens 512, nonstreaming. Effective input throughput is reported prompt tokens divided by total client request duration, not isolated prefill speed. All successful responses reported zero cached tokens and correctly identified the shared bug; this repetitive workload is not a retrieval or reasoning stress test.
@@ -219,6 +235,14 @@ All successful long-context requests finished with `stop`. The first 262K script
 
 The 524K run completed 7/7 requests, reaching 93.89% of context. The 1M run completed 10/10, reaching 98.02% of context with 1,027,831 input tokens and 85 output tokens. Effective throughput peaked at 28,741.09 t/s around 204K, then declined to 16,868.06 t/s at the largest prompt. No abrupt throughput collapse was observed. No NInfer long-context comparison was performed.
 
+![Effective input throughput including network and answer generation; rejected requests omitted.](images/prefill.png)
+
+*Effective input throughput including network and answer generation; rejected requests omitted.*
+
+![End-to-end request duration for successful long-context tests.](images/latency.png)
+
+*End-to-end request duration for successful long-context tests.*
+
 ### GPU telemetry under load
 
 | Metric                          |              524K run |                1M run |
@@ -233,6 +257,26 @@ The 524K run completed 7/7 requests, reaching 93.89% of context. The 1M run comp
 The 1M figures were recomputed from the supplied `gpu-1m-benchmark.csv`: 413 samples, 2026-12-08 16:03:33.001 through 16:10:29.180 (GPU machine clock), approximately one-second sampling. The 524K figures come from the pasted monitoring output. Short-lived peaks may have been missed. The 575 W configured power cap was approached frequently; sampled power can slightly exceed it. Core temperatures alone cannot rule out other thermal or power limits.
 
 At 524K, 28894 MiB remained allocated immediately after the intensive workload; at 1M, roughly 30.6–30.9 GiB remained allocated during subsequent idle readings. This is consistent with retained context or reusable buffers but does not establish their purpose. Expert residency under the largest requests, host RAM usage, and actual KV placement were not recorded. Do not infer that all experts stayed on GPU merely from successful inference or utilization.
+
+![Sampled GPU memory usage across the entire monitoring session.](images/telemetry-vram.png)
+
+*Sampled GPU memory usage across the entire monitoring session.*
+
+![Reported free GPU memory, including the lowest sampled headroom.](images/telemetry-free.png)
+
+*Reported free GPU memory, including the lowest sampled headroom.*
+
+![Sampled GPU utilization.](images/telemetry-util.png)
+
+*Sampled GPU utilization.*
+
+![Sampled GPU board power.](images/telemetry-power.png)
+
+*Sampled GPU board power.*
+
+![Sampled GPU core temperature.](images/telemetry-temp.png)
+
+*Sampled GPU core temperature.*
 
 ### Reproduce the extended test
 
