@@ -182,7 +182,7 @@ Stop NInfer before starting Basalt. Dashboard: `http://127.0.0.1:8080/` on the G
 
 ### LAN and Copilot CLI
 
-The working GPU server address was `10.168.168.125`, not the earlier `.155`. Development desktop: `10.168.168.134`. Existing firewall rule `NInfer LAN Access` covers TCP 8080, Program Any, LocalAddress Any, RemoteAddress `10.168.168.134`. Reuse it if enabled on the active network profile.
+The working GPU server address was `10.168.168.125`. Development desktop: `10.168.168.134`. Existing firewall rule `NInfer LAN Access` covers TCP 8080, Program Any, LocalAddress Any, RemoteAddress `10.168.168.134`. Reuse it if enabled on the active network profile.
 
 ```powershell
 Invoke-RestMethod -Uri 'http://10.168.168.125:8080/v1/models' `
