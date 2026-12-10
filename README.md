@@ -2,6 +2,8 @@
 
 Carl compares running Qwen4 in Basalt vs in NInfer
 
+Rocky ran the same model on a 16 GB RTX 5080 against llama.cpp, and wrote up the Qwen4 install experience in both engines: [Basalt vs. llama.cpp on a 16 GB RTX 5080](Basalt-vs-llama.cpp-RTX5080.md).
+
 📺 YouTube video: https://youtu.be/
 
 🏠 Code it with AI Home Page: https://codeitwithai.com

@@ -1,6 +1,6 @@
 # Acronyms and initialisms
 
-Definitions of the acronyms, initialisms and shorthand used in the [episode report](README.md). The report links each term here at its first use.
+Definitions of the acronyms, initialisms and shorthand used in the [episode report](README.md) and the [RTX 5080 comparison with llama.cpp](Basalt-vs-llama.cpp-RTX5080.md). The report links each term here at its first use.
 
 ### Model and inference terms
 
@@ -15,6 +15,8 @@ Definitions of the acronyms, initialisms and shorthand used in the [episode repo
 | <a name="int8"></a>INT8      | 8-bit integer quantization: storing values as 8-bit integers instead of larger floating-point numbers to save memory.                                                                                                                           |
 | <a name="nvfp4"></a>NVFP4     | NVIDIA's 4-bit floating-point format: the low-precision weight format used for Qwen4's routed experts.                                                                                                                                          |
 | <a name="yarn"></a>YaRN      | A technique for extending a model's context beyond its documented length. The name stands for "Yet another RoPE extensioN"; RoPE (rotary position embedding) is the position-encoding scheme the model uses.                                    |
+| <a name="gguf"></a>GGUF      | GPT-Generated Unified Format: the single-file model format used by llama.cpp. |
+| <a name="iq4-xs"></a>IQ4_XS    | A llama.cpp 4-bit weight format (about 4.25 bits per weight) using importance-weighted quantization. |
 
 ### Units and shorthand
 
@@ -48,3 +50,13 @@ Definitions of the acronyms, initialisms and shorthand used in the [episode repo
 | <a name="mcp"></a>MCP   | Model Context Protocol: an open standard for connecting AI assistants to external tools and data.                                      |
 | <a name="mssql"></a>MSSQL | Microsoft SQL Server: Microsoft's relational database system.                                                                          |
 | <a name="csv"></a>CSV   | Comma-separated values: a plain-text table format, used for the telemetry export.                                                     |
+| <a name="cpu"></a>CPU       | Central processing unit: the computer's main processor. |
+| <a name="ssd"></a>SSD       | Solid-state drive: flash-memory storage. |
+| <a name="sata"></a>SATA      | Serial ATA: an older storage interface, much slower than NVMe for SSDs. |
+| <a name="nvme"></a>NVMe      | Non-Volatile Memory Express: a fast storage interface for SSDs, connected over PCIe. |
+| <a name="pcie"></a>PCIe      | PCI Express: the bus that connects the GPU (and NVMe drives) to the CPU. Each generation (4.0, 5.0) doubles the bandwidth. |
+| <a name="ddr4"></a>DDR4      | The fourth generation of desktop system memory (RAM). Its bandwidth limits work done on the CPU from RAM. |
+| <a name="avx-512"></a>AVX-512   | A set of 512-bit vector instructions on some x86 CPUs, which some inference engines use for CPU-side math. |
+| <a name="dns"></a>DNS       | Domain Name System: translates host names to IP addresses. "DNS rebinding" is an attack that a server blocks by refusing unknown host names. |
+| <a name="vpn"></a>VPN       | Virtual private network: a private network over the internet, used here to reach the GPU server from other machines. |
+| <a name="sha-256"></a>SHA-256   | A cryptographic hash. Download sites publish one so a downloaded file can be checked for corruption or tampering. |
