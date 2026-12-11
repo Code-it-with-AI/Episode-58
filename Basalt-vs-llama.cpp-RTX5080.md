@@ -10,7 +10,7 @@ Rocky's companion measurements to the [episode report](README.md). Carl's report
 - **Load time:** about 30 seconds for Basalt, about 2 minutes for llama.cpp.
 - **Why:** on a 16 GB card neither engine can keep all the experts in [VRAM](ACRONYMS.md#vram). llama.cpp moves whole layers of experts to the [CPU](ACRONYMS.md#cpu), so every token pays for system [RAM](ACRONYMS.md#ram). Basalt keeps the experts each conversation actually uses in [VRAM](ACRONYMS.md#vram), and over 90% of expert lookups (usually 96–99%) were served from the card. Its [DFlash 2](ACRONYMS.md#dflash-2) drafter then multiplies the speed.
 - **Parallel requests:** 2 slots worked well under live agent traffic at [128K](ACRONYMS.md#k-m). 4 slots made long, uncached prompts collapse (547 [t/s](ACRONYMS.md#t-s) and client timeouts).
-- **[256K](ACRONYMS.md#k-m) context works, once Basalt leaves room for it.** A [250K](ACRONYMS.md#k-m)-token prompt read at 17,635 [t/s](ACRONYMS.md#t-s), and the fact planted in it was found. But Basalt's [KV cache](ACRONYMS.md#kv-cache) pool grows as conversations get longer, and when it outgrew the [VRAM](ACRONYMS.md#vram) Basalt had left free at start, Windows quietly backed the rest with system [RAM](ACRONYMS.md#ram). Prompt reading fell to about 600–1,400 [t/s](ACRONYMS.md#t-s) and generation to about 40 [t/s](ACRONYMS.md#t-s), with no error anywhere. Leaving 5,300 [MiB](ACRONYMS.md#mib) free (`--vram-reserve-mib 5300`) fixed it for 2 slots of [256K](ACRONYMS.md#k-m) each, at a cost of about 17–35% in generation speed. The same spill probably explains the 4-slot collapse.
+- **[256K](ACRONYMS.md#k-m) context works, once Basalt leaves room for it.** A [250K](ACRONYMS.md#k-m)-token prompt read at 17,635 [t/s](ACRONYMS.md#t-s), and the fact planted in it was found. But Basalt's [KV cache](ACRONYMS.md#kv-cache) pool grows as conversations get longer, and when it outgrew the [VRAM](ACRONYMS.md#vram) Basalt had left free at start, Windows quietly backed the rest with system [RAM](ACRONYMS.md#ram). Prompt reading fell to about 600–1,400 [t/s](ACRONYMS.md#t-s) and generation to about 40 [t/s](ACRONYMS.md#t-s), with no error anywhere. Leaving 5,300 [MiB](ACRONYMS.md#mib) free (`--vram-reserve-mib 5300`) fixed it for 2 slots of [256K](ACRONYMS.md#k-m) each, at a cost of about 17–35% in generation speed. A 4-bit [KV cache](ACRONYMS.md#kv-cache) format (`--kv q4_0`) then shrank the pool enough to need only 3,000 [MiB](ACRONYMS.md#mib) free, which won most of that speed back with no measured quality loss. The same spill probably explains the 4-slot collapse.
 
 ## Hardware and software
 
@@ -178,7 +178,25 @@ Compared with 2 slots at [128K](ACRONYMS.md#k-m) and 700 [MiB](ACRONYMS.md#mib) 
 
 The agent-turn row compares different traffic: conversations up to [96K](ACRONYMS.md#k-m) at [128K](ACRONYMS.md#k-m) against [135K](ACRONYMS.md#k-m)–[158K](ACRONYMS.md#k-m) at [256K](ACRONYMS.md#k-m), and longer conversations generate somewhat slower anyway. The essay and code rows are the clean comparison. Over 6 minutes of opencode with a conversation growing from [135K](ACRONYMS.md#k-m) to [158K](ACRONYMS.md#k-m), shared usage stayed flat (20,570 to 20,588 [MiB](ACRONYMS.md#mib)).
 
-Not yet tested: both slots holding very long conversations at the same time with 5,300 [MiB](ACRONYMS.md#mib) free.
+**Both slots long at once:** with two earlier agent conversations still held in the slots, a [250K](ACRONYMS.md#k-m) and a [190K](ACRONYMS.md#k-m) prompt sent at the same moment both found their planted facts, with no spill and no lockup. The two reads competed, though: each ran at about 3,000–4,000 [t/s](ACRONYMS.md#t-s), and the pair took 64 seconds. When only one prompt arrived at a time, each read ran at about 17,000.
+
+### Smaller [KV cache](ACRONYMS.md#kv-cache) formats
+
+The 5,300 [MiB](ACRONYMS.md#mib) reserve exists to hold a 6.0 [GiB](ACRONYMS.md#gib) [INT8](ACRONYMS.md#int8) pool. Basalt also accepts smaller [KV cache](ACRONYMS.md#kv-cache) formats for Qwen4 (`--kv nvfp4`, `q4_0` and `k8v5`), which its documentation lists as accepted but not measured on this model. Each was run with 2 slots at [256K](ACRONYMS.md#k-m), the reserve sized from its own start-log ceiling, and the quality suite at 4 samples per task instead of 2:
+
+| `--kv` | Pool ceiling | Left free | Essay, [t/s](ACRONYMS.md#t-s) | Code, [t/s](ACRONYMS.md#t-s) | Prompt read, [t/s](ACRONYMS.md#t-s) | [250K](ACRONYMS.md#k-m) + [190K](ACRONYMS.md#k-m) at once | Quality |
+| ------ | -----------: | --------: | ---------: | --------: | ---------------: | ----------------------------------: | ------: |
+| int8 | 6.0 [GiB](ACRONYMS.md#gib) | 5,300 [MiB](ACRONYMS.md#mib) | 187–257 | 268–270 | **16,700–18,100** | 64.5 s | 133/136 |
+| k8v5 | 5.4 [GiB](ACRONYMS.md#gib) | 4,700 [MiB](ACRONYMS.md#mib) | 171–249 | 284–301 | 12,000–12,600 | 43 s | 132/136 |
+| nvfp4 | 3.7 [GiB](ACRONYMS.md#gib) | 3,000 [MiB](ACRONYMS.md#mib) | 236–321 | 355–364 | 9,700–10,600 | 43 s | **134/136** |
+| **q4_0** | 3.7 [GiB](ACRONYMS.md#gib) | 3,000 [MiB](ACRONYMS.md#mib) | 206–317 | **393–394** | 12,600–13,500 | **35 s** | 132/136 |
+
+- **Quality held up.** All four scored 132–134 of 136, with scattered code misses and full marks on long documents; 4 samples at temperature 1.0 cannot separate them. Every format found the fact planted [250K](ACRONYMS.md#k-m) tokens deep. The suite's own long-document tasks are much shorter than that, so a subtle loss at great depth would not show here.
+- **The 4-bit formats free about 2.4 GB for the expert cache.** Code generation was about 45% faster with `q4_0` than with int8, and prose about 15–25% faster, close to the 2-slot [128K](ACRONYMS.md#k-m) figures above.
+- **Prompt reading is slower.** int8 has the fastest kernel for reading prompts. A [250K](ACRONYMS.md#k-m) prompt took 19.4 seconds with `q4_0` against 15.0 with int8.
+- **Slots still batch.** Basalt's documentation says that with these formats, another model's slots take turns instead of running together. With Qwen4 they did not: two code requests at once generated 326 [t/s](ACRONYMS.md#t-s) combined with `q4_0`, against 250 with int8.
+
+After these tests the server was left running `--kv q4_0` with 3,000 [MiB](ACRONYMS.md#mib) free.
 
 ## Caveats
 
