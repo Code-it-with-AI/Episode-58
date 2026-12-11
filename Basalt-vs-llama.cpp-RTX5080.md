@@ -9,7 +9,8 @@ Rocky's companion measurements to the [episode report](README.md). Carl's report
 - **Prompt reading:** 7,016 vs. 1,206 [t/s](ACRONYMS.md#t-s) at [32K](ACRONYMS.md#k-m) tokens. Later the same evening, live prompts of 80–[104K](ACRONYMS.md#k-m) read at 16,000–18,700 [t/s](ACRONYMS.md#t-s).
 - **Load time:** about 30 seconds for Basalt, about 2 minutes for llama.cpp.
 - **Why:** on a 16 GB card neither engine can keep all the experts in [VRAM](ACRONYMS.md#vram). llama.cpp moves whole layers of experts to the [CPU](ACRONYMS.md#cpu), so every token pays for system [RAM](ACRONYMS.md#ram). Basalt keeps the experts each conversation actually uses in [VRAM](ACRONYMS.md#vram), and over 90% of expert lookups (usually 96–99%) were served from the card. Its [DFlash 2](ACRONYMS.md#dflash-2) drafter then multiplies the speed.
-- **Parallel requests:** 2 slots worked well under live agent traffic. 4 slots made long, uncached prompts collapse (547 [t/s](ACRONYMS.md#t-s) and client timeouts), so the configuration went back to 1 slot by default, with 2 being tried.
+- **Parallel requests:** 2 slots worked well under live agent traffic at [128K](ACRONYMS.md#k-m). 4 slots made long, uncached prompts collapse (547 [t/s](ACRONYMS.md#t-s) and client timeouts).
+- **[256K](ACRONYMS.md#k-m) context works, once Basalt leaves room for it.** A [250K](ACRONYMS.md#k-m)-token prompt read at 17,635 [t/s](ACRONYMS.md#t-s), and the fact planted in it was found. But Basalt's [KV cache](ACRONYMS.md#kv-cache) pool grows as conversations get longer, and when it outgrew the [VRAM](ACRONYMS.md#vram) Basalt had left free at start, Windows quietly backed the rest with system [RAM](ACRONYMS.md#ram). Prompt reading fell to about 600–1,400 [t/s](ACRONYMS.md#t-s) and generation to about 40 [t/s](ACRONYMS.md#t-s), with no error anywhere. Leaving 5,300 [MiB](ACRONYMS.md#mib) free (`--vram-reserve-mib 5300`) fixed it for 2 slots of [256K](ACRONYMS.md#k-m) each, at a cost of about 17–35% in generation speed. The same spill probably explains the 4-slot collapse.
 
 ## Hardware and software
 
@@ -18,7 +19,7 @@ Rocky's companion measurements to the [episode report](README.md). Carl's report
 - Windows 11; NVIDIA driver 621.47, [CUDA](ACRONYMS.md#cuda) 13.5. Nobody logged in to the console during the tests, so the desktop took no [VRAM](ACRONYMS.md#vram).
 - **Basalt** 0.7.1 Windows x64 release, `Qwen4-35B-A3B-NVFP4.basalt` (32.0 [GiB](ACRONYMS.md#gib)), [INT8](ACRONYMS.md#int8) [KV cache](ACRONYMS.md#kv-cache), [DFlash 2](ACRONYMS.md#dflash-2), [PLE](ACRONYMS.md#ple) table in [RAM](ACRONYMS.md#ram).
 - **llama.cpp** build b13077 (Windows [CUDA](ACRONYMS.md#cuda) 13.5), unsloth `Qwen4-35B-A3B-UD-IQ4_XS` [GGUF](ACRONYMS.md#gguf): 19.1 [GiB](ACRONYMS.md#gib) of model plus a 10.7 [GiB](ACRONYMS.md#gib) n-gram table, q8_0 [KV cache](ACRONYMS.md#kv-cache).
-- Both at 131,072 ([128K](ACRONYMS.md#k-m)) tokens of context, one request at a time unless noted.
+- Both at 131,072 ([128K](ACRONYMS.md#k-m)) tokens of context, one request at a time unless noted. [Going to 256K context](#going-to-256k-context) lists its own settings.
 
 ## Getting Qwen4 running in llama.cpp
 
@@ -107,7 +108,77 @@ With short prompts (800-token code or 600-token essays), more slots never slowed
 
 **Long prompts told a different story.** With 4 slots, a real agent workload sending uncached prompts of about [80K](ACRONYMS.md#k-m) tokens slowed to 547 [t/s](ACRONYMS.md#t-s): 147 seconds per prompt. The client timed out and retried indefinitely. Basalt's log showed other conversations' [KV cache](ACRONYMS.md#kv-cache) moving in and out of [VRAM](ACRONYMS.md#vram) while two long prompts were being read. With 1 slot, the same kind of prompt read in 4.8 seconds (17,894 [t/s](ACRONYMS.md#t-s)).
 
-**2 slots held up** in the same situation: two uncached long prompts sent together ([104K](ACRONYMS.md#k-m) and [32K](ACRONYMS.md#k-m) tokens), a third forcing a conversation out to [RAM](ACRONYMS.md#ram), and 4 minutes of live agent traffic (27 requests, prompts up to [96K](ACRONYMS.md#k-m), both slots busy). Prompts read at 16,000–19,000 [t/s](ACRONYMS.md#t-s), follow-up turns started in 0.1–0.3 seconds, and nothing was cancelled. Why 4 slots break down where 2 do not was not determined. The lesson: test slot counts with long, uncached prompts arriving together, not short ones.
+**2 slots held up** in the same situation: two uncached long prompts sent together ([104K](ACRONYMS.md#k-m) and [32K](ACRONYMS.md#k-m) tokens), a third forcing a conversation out to [RAM](ACRONYMS.md#ram), and 4 minutes of live agent traffic (27 requests, prompts up to [96K](ACRONYMS.md#k-m), both slots busy). Prompts read at 16,000–19,000 [t/s](ACRONYMS.md#t-s), follow-up turns started in 0.1–0.3 seconds, and nothing was cancelled. Why 4 slots broke down where 2 did not was not determined at the time; [the hidden spill](#the-hidden-spill), found the next day at [256K](ACRONYMS.md#k-m), is the likely reason. The lesson: test slot counts with long, uncached prompts arriving together, not short ones.
+
+## Going to [256K](ACRONYMS.md#k-m) context
+
+Qwen4's native context is 262,144 ([256K](ACRONYMS.md#k-m)) tokens, and Basalt reaches it without [YaRN](ACRONYMS.md#yarn). Two things work differently from llama.cpp:
+
+- **`--max-context` is per conversation.** Every slot can reach all of it. In llama.cpp, `-c` is a total divided among the slots.
+- **The [KV cache](ACRONYMS.md#kv-cache) pool is elastic.** It holds only what conversations use and grows as they get longer. Basalt's start log shows its ceiling: with [INT8](ACRONYMS.md#int8) entries, 1.5 [GiB](ACRONYMS.md#gib) for one slot of [128K](ACRONYMS.md#k-m), 3.0 [GiB](ACRONYMS.md#gib) for one slot of [256K](ACRONYMS.md#k-m), and 6.0 [GiB](ACRONYMS.md#gib) for two.
+
+### One request at a time
+
+The same planted-fact prompts as above, plus two longer ones:
+
+| Prompt | Read, [t/s](ACRONYMS.md#t-s) | Time to first token | Found the planted fact |
+| -----: | --------: | ------------------: | :--------------------- |
+| [32K](ACRONYMS.md#k-m) | 17,758 | 1.9 s | yes |
+| [100K](ACRONYMS.md#k-m) | 18,136 | 5.9 s | yes |
+| 190,467 tokens | 17,859 | 10.9 s | yes |
+| **250,467 tokens** | **17,635** | **15.2 s** | **yes** |
+
+Reading speed did not fall with length: a [250K](ACRONYMS.md#k-m) prompt read as fast as a [32K](ACRONYMS.md#k-m) one. Short replies generated as fast as at [128K](ACRONYMS.md#k-m) (254–278 [t/s](ACRONYMS.md#t-s) on the essay, 467 on code).
+
+### The hidden spill
+
+After about 40 minutes of real use at [256K](ACRONYMS.md#k-m) with 1 slot, an opencode session felt stalled. It was not: every request finished, but prompts read at 570–1,400 [t/s](ACRONYMS.md#t-s) instead of about 18,000, and generation ran at 34–48 [t/s](ACRONYMS.md#t-s) instead of about 300. Nothing looked wrong. The [GPU](ACRONYMS.md#gpu) showed 100% busy at only 80 W with normal clocks and no throttling, 95% of expert lookups still hit the card, no experts were crossing [PCIe](ACRONYMS.md#pcie), and no log had an error.
+
+**The cause:** Basalt sizes its expert cache when it starts and leaves `--vram-reserve-mib` free (700 [MiB](ACRONYMS.md#mib) in this setup). The [KV cache](ACRONYMS.md#kv-cache) pool then grows into that space. 700 [MiB](ACRONYMS.md#mib) plus a little slack covered [128K](ACRONYMS.md#k-m)'s 1.5 [GiB](ACRONYMS.md#gib) ceiling, but not [256K](ACRONYMS.md#k-m)'s 3.0 [GiB](ACRONYMS.md#gib). When a conversation outgrew the free space, the Windows driver did not refuse the memory; it backed it with system [RAM](ACRONYMS.md#ram), and every step then paid [PCIe](ACRONYMS.md#pcie) speed for it. This is the same invisible spill llama.cpp suffers when its expert offload is set too low (the [128K](ACRONYMS.md#k-m), 12-layer row above), from a different source.
+
+**How to see it:** the card's memory just reads as nearly full. Windows' per-process counters show the spill: `\GPU Process Memory(*)\Shared Usage` for the Basalt process. Shared usage also counts Basalt's deliberate copies in [RAM](ACRONYMS.md#ram) (about 20.7 GB here: pinned experts plus the n-gram table), so compare it with the value just after start:
+
+| Left free | When | Shared, [MiB](ACRONYMS.md#mib) | On the card, [MiB](ACRONYMS.md#mib) | Prompt read / generation |
+| --------: | ---- | ----------: | ---------------: | ------------------------ |
+| 700 [MiB](ACRONYMS.md#mib) | just started | 20,737 | 15,080 | |
+| 700 [MiB](ACRONYMS.md#mib) | conversation grows from [120K](ACRONYMS.md#k-m) to [132K](ACRONYMS.md#k-m) | **21,019** | | next prompt read at **1,394 [t/s](ACRONYMS.md#t-s)** |
+| 700 [MiB](ACRONYMS.md#mib) | 40 minutes in | **21,357** | 15,209 | 570 [t/s](ACRONYMS.md#t-s) / 40 [t/s](ACRONYMS.md#t-s) |
+| 2,300 [MiB](ACRONYMS.md#mib) | just started | 20,737 | 13,480 | |
+| 2,300 [MiB](ACRONYMS.md#mib) | 5 minutes of opencode, conversations up to [140K](ACRONYMS.md#k-m) | **20,737** | 13,480 | 16,800–18,600 [t/s](ACRONYMS.md#t-s) / 168–277 [t/s](ACRONYMS.md#t-s) |
+
+2 slots at [256K](ACRONYMS.md#k-m) with 700 [MiB](ACRONYMS.md#mib) free also wedged under live traffic: two agent conversations of about [110K](ACRONYMS.md#k-m) plus two test prompts. Reads fell to about 300 [t/s](ACRONYMS.md#t-s), a cancelled request kept its slot, and only a restart cleared it. The 4-slot collapse at [128K](ACRONYMS.md#k-m) (a 6.3 [GiB](ACRONYMS.md#gib) ceiling) fits the same pattern, though it was not re-tested.
+
+### Sizing the reserve
+
+Leave about 700 [MiB](ACRONYMS.md#mib) plus whatever the pool's ceiling exceeds 1.5 [GiB](ACRONYMS.md#gib) by. Every [MiB](ACRONYMS.md#mib) reserved comes out of the expert cache, which costs generation speed.
+
+| Context | Slots | Pool ceiling | `--vram-reserve-mib` |
+| ------: | ----: | -----------: | -------------------: |
+| [128K](ACRONYMS.md#k-m) | 1 or 2 | 1.5 or 3.1 [GiB](ACRONYMS.md#gib) | 700 (held up under live traffic) |
+| [256K](ACRONYMS.md#k-m) | 1 | 3.0 [GiB](ACRONYMS.md#gib) | 2,300 |
+| **[256K](ACRONYMS.md#k-m)** | **2** | **6.0 [GiB](ACRONYMS.md#gib)** | **5,300 (chosen)** |
+
+A middle value would spill only when the conversations together outgrow it. With 3,800 [MiB](ACRONYMS.md#mib), for example, that happens past about [390K](ACRONYMS.md#k-m) tokens in total, which two long conversations at once can reach.
+
+### Two slots at [256K](ACRONYMS.md#k-m)
+
+An agent such as opencode switches between conversations (here about [41K](ACRONYMS.md#k-m) and [100K](ACRONYMS.md#k-m)–[140K](ACRONYMS.md#k-m) tokens). With 1 slot only one stays cached, so nearly every turn re-read its whole prompt: 2.5–7.6 seconds even at full speed. With 2 slots, follow-up turns started in about 0.5 seconds. The configuration settled on 2 slots of [256K](ACRONYMS.md#k-m) each, so two long conversations can run at once (two coding agents, or an agent and a chat), with 5,300 [MiB](ACRONYMS.md#mib) left free.
+
+Compared with 2 slots at [128K](ACRONYMS.md#k-m) and 700 [MiB](ACRONYMS.md#mib) free, generation is slower, because the expert cache is about 3 GB smaller:
+
+| | 2 slots, [128K](ACRONYMS.md#k-m), 700 [MiB](ACRONYMS.md#mib) free | 2 slots, [256K](ACRONYMS.md#k-m), 5,300 [MiB](ACRONYMS.md#mib) free |
+| - | ----------------------------: | -----------------------------: |
+| Essay, generation | 254–278 [t/s](ACRONYMS.md#t-s) | 209–231 [t/s](ACRONYMS.md#t-s) (−17%) |
+| Code, generation | 390–467 [t/s](ACRONYMS.md#t-s) | 279 [t/s](ACRONYMS.md#t-s) (−35%) |
+| Agent turns, generation | mostly 240–300 [t/s](ACRONYMS.md#t-s) | 169–205 [t/s](ACRONYMS.md#t-s) (about −30%) |
+| Expert lookups served from the card | 93–99% | 80–87% |
+| Uncached prompt read | 16,000–18,600 [t/s](ACRONYMS.md#t-s) | 18,100 [t/s](ACRONYMS.md#t-s) |
+| Follow-up turn, time to first token | 0.1–0.3 s | about 0.5 s |
+| Longest conversation | [128K](ACRONYMS.md#k-m) | [256K](ACRONYMS.md#k-m), in both slots at once |
+
+The agent-turn row compares different traffic: conversations up to [96K](ACRONYMS.md#k-m) at [128K](ACRONYMS.md#k-m) against [135K](ACRONYMS.md#k-m)–[158K](ACRONYMS.md#k-m) at [256K](ACRONYMS.md#k-m), and longer conversations generate somewhat slower anyway. The essay and code rows are the clean comparison. Over 6 minutes of opencode with a conversation growing from [135K](ACRONYMS.md#k-m) to [158K](ACRONYMS.md#k-m), shared usage stayed flat (20,570 to 20,588 [MiB](ACRONYMS.md#mib)).
+
+Not yet tested: both slots holding very long conversations at the same time with 5,300 [MiB](ACRONYMS.md#mib) free.
 
 ## Caveats
 
